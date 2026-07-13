@@ -10,6 +10,9 @@ video.addEventListener('loadedmetadata',()=>{duration=video.duration;render()});
 // 滾動時完全無法跳轉畫面(2026-07-13 實測 curl 帶 Range header 仍收到整包 200)。
 // 改成用 fetch 把整支影片一次下載成 blob 再指定給 video.src，繞開對伺服器 Range 支援的依賴，
 // blob 影片瀏覽器一定能原生跳轉不受影響。
-(function loadVideoAsBlob(){const source=video.querySelector('source'),url=source&&source.src;if(!url)return;fetch(url).then(res=>{if(!res.ok)throw new Error('video fetch failed: '+res.status);return res.blob()}).then(blob=>{video.src=URL.createObjectURL(blob);video.load()}).catch(()=>document.body.classList.add('journey-video-failed'))})();
+// 2026-07-13 手機實測(iOS Safari)：改成 blob 後桌機正常，手機仍卡在第一格畫面不動——
+// iOS Safari 對影片有額外限制，沒有真的 play() 過一次的 <video>，programmatic 設定
+// currentTime 會被安靜忽略。補一次 play()+立刻 pause() 「解鎖」影片，讓後續 currentTime 跳轉生效。
+(function loadVideoAsBlob(){const source=video.querySelector('source'),url=source&&source.src;if(!url)return;fetch(url).then(res=>{if(!res.ok)throw new Error('video fetch failed: '+res.status);return res.blob()}).then(blob=>new Promise(resolve=>{video.src=URL.createObjectURL(blob);video.addEventListener('loadedmetadata',resolve,{once:true});video.load()})).then(()=>video.play().then(()=>video.pause()).catch(()=>{})).catch(()=>document.body.classList.add('journey-video-failed'))})();
 document.querySelectorAll('.faq-button').forEach(btn=>btn.addEventListener('click',()=>{const open=btn.getAttribute('aria-expanded')!=='true';document.querySelectorAll('.faq-button').forEach(b=>{b.setAttribute('aria-expanded','false');document.getElementById(b.getAttribute('aria-controls')).hidden=true});btn.setAttribute('aria-expanded',String(open));document.getElementById(btn.getAttribute('aria-controls')).hidden=!open;if(open)track('faq_open',{question:btn.textContent.trim()})}));
 document.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>track('cta_click',{label:a.textContent.trim()})));track('landing_page_view');render();
